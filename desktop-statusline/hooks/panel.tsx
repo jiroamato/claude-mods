@@ -545,7 +545,11 @@ function ToolLines(props: ContextPaneProps & { rows: ToolRow[] }) {
         <Box key={`tool-${tool.name}`} flexDirection="row" alignItems="center" columnGap={1}>
           <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
             <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
-              <Text color={isRemoved ? 'inactive' : 'text'} bold strikethrough={isRemoved}>
+              <Text
+                color={isRemoved ? 'inactive' : 'text'}
+                weight="semibold"
+                strikethrough={isRemoved}
+              >
                 {tool.name}
               </Text>
               {note !== '' && <Text color="inactive">{note}</Text>}

@@ -1108,7 +1108,7 @@ export const register: Register = on => {
       <Box flexDirection="row" alignItems="center" paddingX={1} columnGap={3}>
         <Box flexDirection="row" alignItems="center" columnGap={2} flexShrink={1} minWidth={0}>
           <Box flexShrink={0}>
-            <Text color="claude" bold>
+            <Text color="claude" weight="semibold">
               {prettyModel(model)}
             </Text>
           </Box>
