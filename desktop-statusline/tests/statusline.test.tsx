@@ -5,6 +5,7 @@ const BAND = {
   component: 'AbovePrompt',
   props: {
     hasSurvey: false,
+    isCollapsed: false,
     isWorking: false,
     maxRows: 6,
     bodyColumns: 120,
@@ -30,7 +31,7 @@ test('draws the CLI status line figures as a band on the desktop', async ($, on)
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
 
   const model = await ui.find({ type: 'Text', text: 'Fable 5.1' })
-  expect(model?.props).toMatchObject({ color: 'claude', bold: true })
+  expect(model?.props).toMatchObject({ color: 'claude', weight: 'semibold' })
   expect(await ui.find({ type: 'Text', text: 'construct-land' })).toBeDefined()
 
   const meter = (await ui.findAll({ type: 'Svg' })).find(one =>
