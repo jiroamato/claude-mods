@@ -590,6 +590,8 @@ test('removing a tool denies it in the settings and moves it out of the window a
 
   const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect((await pane.find({ key: 'tool-Bash' }))?.text).toMatch(/Runs a shell command/)
+  const bashName = (await pane.find({ type: 'Text', text: 'Bash' }))?.props
+  expect(bashName).toMatchObject({ color: 'text', weight: 'semibold' })
   expect((await pane.find({ key: 'toggle-Bash' }))?.props).toMatchObject({ label: 'Remove' })
   expect((await pane.find({ key: 'toggle-EnterPlanMode' }))?.props).toMatchObject({
     label: 'Put back',
