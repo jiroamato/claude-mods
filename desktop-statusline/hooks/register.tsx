@@ -282,7 +282,7 @@ function refreshRemoved($: EngineInterface): Promise<void> {
       const before = await read($, removed)
       if (names.length === before.length && names.every(one => before.includes(one))) return
       await update($, removed, () => names)
-      $.ui.invalidate('tool.describe')
+      $.ui.invalidate('tool.offer')
     } catch {}
   })
 }
@@ -334,7 +334,7 @@ async function setRemoved($: EngineInterface, name: string, shouldRemove: boolea
   if (!isWritten) return
   const seen = await read($, tools)
   if (name in seen) {
-    $.ui.invalidate('tool.describe')
+    $.ui.invalidate('tool.offer')
   } else {
     await update($, putBack, names =>
       shouldRemove
@@ -823,6 +823,7 @@ async function openPane($: EngineInterface): Promise<void> {
 
 export const register: Register = on => {
   const knownTools: Record<string, string> = {}
+  const lastHidden = new Map<string, boolean>()
 
   on('session.start', async ($, e, next) => {
     readStartedTraced($)
@@ -917,21 +918,22 @@ export const register: Register = on => {
       knownTools[e.tool] = description
       await $.store.set(`${KNOWN_TOOL_PREFIX}${e.tool}`, description)
     }
-    const isRemoved = (await read($, removed)).includes(e.tool) && !KEPT_TOOLS.includes(e.tool)
 
-    return isRemoved ? { ...described, isDeferred: true } : described
+    return described
   })
 
-  on('tool.call', async ($, e, next) => {
-    const names = await read($, removed)
-    if (names.includes(e.tool) && !KEPT_TOOLS.includes(e.tool)) {
-      return {
-        deny: `The user removed ${e.tool} from this session; do not retry it. They can put it back in the Context details pane.`,
-      }
-    }
+  on('tool.offer', async ($, e, next) => {
+    const isHidden = (await read($, removed)).includes(e.tool) && !KEPT_TOOLS.includes(e.tool)
+    const answer = isHidden ? { isOffered: false } : await next(e)
+    if (e.for === 'call') return answer
+    const loopTool = `${e.agentId ?? ''}:${e.tool}`
+    const wasHidden = lastHidden.get(loopTool)
+    lastHidden.set(loopTool, isHidden)
 
-    return next(e)
-  }).catch(($, e, next) => next(e))
+    return wasHidden === undefined || wasHidden === isHidden
+      ? answer
+      : { ...answer, breakPromptCache: true }
+  })
 
   on('ui.message', { requestId: PANE_ID }, async ($, e, next) => {
     const isTab = (value: unknown): value is PaneTab => PANE_TABS.includes(value as PaneTab)
