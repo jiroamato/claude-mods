@@ -190,6 +190,7 @@ function engine(
 
     return { value: undefined }
   })
+  on('tool.offer', async () => ({ isOffered: true }))
   on('session.model', async () => ({ value: 'Opus 5.5' }))
   on('session.cwd', async () => ({ value: '/repo' }))
   on('session.usage', async (_$, e) => ({
@@ -569,18 +570,21 @@ test('the Skills tab lists each skill, yours apart from the ones Anthropic ships
   await pane.unmount()
 })
 
-test('removing a tool denies it in the settings and moves it out of the window at once', async ($, on) => {
+test('removing a tool denies it in the settings and takes it off the offered list at once', async ($, on) => {
   const settings = { text: '{\n  "permissions": {\n    "deny": ["EnterPlanMode"]\n  }\n}\n' }
   engine(on, settings)
-  let invalidated = 0
-  on('ui.invalidate', async () => {
-    invalidated += 1
+  const invalidated: string[] = []
+  on('ui.invalidate', async (_$, e) => {
+    invalidated.push(e.event)
 
     return { value: undefined }
   })
   await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
   const bash = { tool: 'Bash', description: 'Executes a command.', provider: ENGINE }
+  const listed = { tool: 'Bash', provider: ENGINE, for: 'list' } as const
+  const called = { ...listed, for: 'call' } as const
   expect(await $.tool.describe(bash)).toEqual({ description: 'Executes a command.' })
+  expect(await $.tool.offer(listed)).toStrictEqual({ isOffered: true })
   await $.tool.describe({
     tool: 'Monitor',
     description: 'Streams events.',
@@ -609,17 +613,16 @@ test('removing a tool denies it in the settings and moves it out of the window a
     figure: '1 tool · ~320 when loaded',
   })
 
-  const before = invalidated
+  const before = invalidated.length
   await pane.press({ key: 'toggle-Bash' })
   expect(JSON.parse(settings.text).permissions.deny).toEqual(['EnterPlanMode', 'Bash'])
-  expect(invalidated).toBe(before + 1)
-  expect(await $.tool.describe(bash)).toEqual({
-    description: 'Executes a command.',
-    isDeferred: true,
-  })
-  expect(await $.tool.call({ tool: 'Bash', tool_use_id: 'u1', command: 'ls' })).toMatchObject({
-    deny: expect.stringContaining('The user removed Bash from this session'),
-  })
+  const agentListed = { ...listed, agentId: 'agent-1', subagentType: 'Explore' }
+  expect(await $.tool.offer(agentListed)).toStrictEqual({ isOffered: false })
+  expect(await $.tool.offer(listed)).toStrictEqual({ isOffered: false, breakPromptCache: true })
+  expect(invalidated.slice(before)).toEqual(['tool.offer'])
+  expect(await $.tool.offer(called)).toStrictEqual({ isOffered: false })
+  expect(await $.tool.offer(listed)).toStrictEqual({ isOffered: false })
+  expect(await $.tool.describe(bash)).toStrictEqual({ description: 'Executes a command.' })
   expect((await pane.find({ key: 'toggle-Bash' }))?.props).toMatchObject({ label: 'Put back' })
   expect(await group('deferred-loaded-on-demand')).toMatchObject({
     figure: '1 tool · ~320 when loaded',
@@ -627,7 +630,9 @@ test('removing a tool denies it in the settings and moves it out of the window a
 
   await pane.press({ key: 'toggle-Bash' })
   expect(JSON.parse(settings.text).permissions.deny).toEqual(['EnterPlanMode'])
-  expect(await $.tool.describe(bash)).toEqual({ description: 'Executes a command.' })
+  expect(await $.tool.offer(called)).toStrictEqual({ isOffered: true })
+  expect(await $.tool.offer(listed)).toStrictEqual({ isOffered: true, breakPromptCache: true })
+  expect(await $.tool.offer(listed)).toStrictEqual({ isOffered: true })
 
   await pane.press({ key: 'toggle-EnterPlanMode' })
   expect(JSON.parse(settings.text).permissions.deny).toEqual([])
@@ -723,24 +728,25 @@ test('MCP tools are not listed and ToolSearch is never removed', async ($, on) =
 test('a deny added by hand is picked up when the pane opens', async ($, on) => {
   const settings = { text: '{}' }
   const clock = engine(on, settings)
-  let invalidated = 0
-  on('ui.invalidate', async () => {
-    invalidated += 1
+  const invalidated: string[] = []
+  on('ui.invalidate', async (_$, e) => {
+    invalidated.push(e.event)
 
     return { value: undefined }
   })
   on('ui.open', async () => ({ value: { isPlaced: true } }))
   await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
-  const grep = { tool: 'Grep', description: 'Searches.', provider: ENGINE }
-  await $.tool.describe(grep)
+  const listed = { tool: 'Grep', provider: ENGINE, for: 'list' } as const
+  await $.tool.describe({ tool: 'Grep', description: 'Searches.', provider: ENGINE })
+  await $.tool.offer(listed)
 
   settings.text = '{"permissions": {"deny": ["Grep"]}}'
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
   const pressed = band.press({ key: 'open-details' })
   for (let step = 0; step < 10; step += 1) await clock.advance(100)
   await pressed
-  expect(invalidated).toBe(1)
-  expect(await $.tool.describe(grep)).toEqual({ description: 'Searches.', isDeferred: true })
+  expect(await $.tool.offer(listed)).toStrictEqual({ isOffered: false, breakPromptCache: true })
+  expect(invalidated).toEqual(['tool.offer'])
 
   await band.unmount()
 })
